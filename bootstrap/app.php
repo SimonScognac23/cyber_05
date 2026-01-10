@@ -20,8 +20,14 @@ return Application::configure(basePath: dirname(__DIR__))
             // APPUNTI PUNTO 10 INIZIO ///////////////////////////////////////////////////////////////////////////////////
                  'admin' => \App\Http\Middleware\AdminMiddleware::class, // Dopo vedi web.php PUNTO 11 APPUNTI
             // FINE APPUNTI PUNTO 10////////////////////////////////////////////////////////////////////////////////////
+
             'auth' => \App\Http\Middleware\Authenticate::class,
             'guest' => \App\Http\Middleware\RedirectIfAuthenticated::class,
+
+             // APPUNTI PUNTO 25 INIZIO //////////////////////////////////////////////////////////////////////////////////////////////////////////
+                 'block_suspicious_ips' => \App\Http\Middleware\BlockSuspiciousIPs::class, // ANDIAMO IN WEB.PHP VEDI APPUNTI PUNTO 26
+            // FINE APPUNTI PUNTO 25///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
