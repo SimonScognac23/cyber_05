@@ -33,11 +33,11 @@ class UserController extends Controller
         return view('auth.profile', compact('user'));
     }
 
-    // Adesso per completare devo modificare nella navbar, VEDI APPUNTI PUNTO 3  _nav.blade.php
+    // Adesso per completare devo modificare nella navbar, VEDI APPUNTI PUNTO 3 _nav.blade.php
 
     //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // FINE APPUNTI PUNTO 2 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    //
+
 
     public function update(Request $request, $id)
     {
@@ -47,6 +47,7 @@ class UserController extends Controller
 
         return back()->with('message', 'User updated');
     }
+
 
     public function changeEmail(Request $request)
     {
@@ -59,6 +60,7 @@ class UserController extends Controller
 
         return back()->with('message', 'Changed successfully');
     }
+
 
     public function changeName(Request $request)
     {
@@ -91,24 +93,22 @@ class UserController extends Controller
         }
 
         // retrieve uploaded image
-        // 1   Qua si prende il file nuovo dal form, quello che ho caricato io dopo calcola md5
+        // 1 Qua si prende il file nuovo dal form, quello che ho caricato io dopo calcola md5
         $newImage = $request->file('avatar');
 
         // calculate hash
-
         // UNSECURE with md5
-        // 2   Dopo preso il file ne calcola md5,e va a finire in newImageHash
-        //  $newImageHash = md5_file($newImage); QUESTO NON VA BENE è DA CAMBIARE !!!IMPORTANTE!!!
+        // 2 Dopo preso il file ne calcola md5,e va a finire in newImageHash
+        // $newImageHash = md5_file($newImage); QUESTO NON VA BENE è DA CAMBIARE !!!IMPORTANTE!!!
 
         // SECURE with sha56 ALGORITMO GIUSTO DA UTILIZZARE !!!IMPORTANTE!!!
-        // Quindi il mio image hash lo calcoliamo  con SHA 256 
+        // Quindi il mio image hash lo calcoliamo con SHA 256
         // Ci sono anche sha1 SCONSIGLIATISSIMO
-        // sha512  --  sha384 -- sha256 SICURI  
-
+        // sha512  --  sha384 -- sha256 SICURI
         $newImageHash = hash_file('sha256', $newImage);
 
         // compare hash
-        // 3  Poi lo confronta se questo hash è uguale a user avatar,lui per trovare la corrispondenza con il file realmente caricato, ache il nome del file a quel HASH
+        // 3 Poi lo confronta se questo hash è uguale a user avatar,lui per trovare la corrispondenza con il file realmente caricato, ache il nome del file a quel HASH
         // Siccome questo confronto avviene proprio per verificare l'uguaglianza succede che l'hash che si trova in newImageHash è uguale a user avatar l'hash che ho come immagine del profilo, mi dira "Image not update same" ossia sono le stesse
         // Quindi dobbiamo cambiare ALGORITMO
         if ($newImageHash == $user->avatar) {
@@ -143,4 +143,94 @@ class UserController extends Controller
             storage_path('app/private/' . $request->get('filename'))
         );
     }
+
+
+    // APPUNTI PUNTO 29 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // APPUNTI PUNTO 29 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    public function upload(Request $request)
+    {
+        if (!$user = Auth::user()) {
+            return back()->with('message', 'Please Log In');
+        }
+
+        if (!$request->hasFile('avatar')) {
+            return back()->with('message', 'Forbidden Operation');
+        }
+
+        // Definiamo una lista di estensioni e tipi MIME consentiti
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'pdf']; // Tipi di file consentiti
+        $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'application/pdf'];
+
+        $file = $request->file('avatar');
+        $extension = strtolower($file->getClientOriginalExtension());
+        $mimeType = $file->getMimeType();
+
+        if (!in_array($extension, $allowedExtensions) || !in_array($mimeType, $allowedMimeTypes)) {
+            return back()->withErrors('File type not allowed. Please upload a valid image or PDF file.');
+        }
+
+        $filename = $file->getClientOriginalName();
+
+        // generate a unique id for the file to avoid name collisions
+        // Questa parte si occupa di dove salvare il file, quindi genero un uid unico per il file
+        $fileuid = uniqid() . '.' . $extension; // Gestiamo il caricamento e recupero del file con un identificatore univoco
+
+        $path = $file->storeAs("docs/users/{$user->id}", $fileuid, 'local'); // local è il disco che abbiamo definito in filesystems.php
+
+        // save the record in the database
+        File::create([
+            'name' => $filename,
+            'uid' => $fileuid,
+            'user_id' => $user->id,
+        ]);
+
+        return redirect()->back()->with('message', 'Image updated');
+
+        // 4 Alla fine lanciamo il comando php artisan config:publish hashing e avremo il file hashing.php
+        // VADO SU FILE hashing.php
+
+        // APPUNTI PUNTO 30 CREO UNA COLONNA NELLA TABELLA FILES CHIAMATA UID CON IL COMANDO PHP ARTISAN MAKE MIGRATION ADD_UID_TO_FILES_TABLE --TABLE=FILES
+        // APPUNTI PUNTO 30 ORA NON MI RESTA CHE APRIRE IL FILE DELLA MIGRAZIONE CON IL COMANDO PHP ARTISAN MIGRATE
+
+        // APPUNTI PUNTO 31 CREARE FILE.PHP
+        // APPUNTI PUNTO 31 ADESSO I FILE VENGONO SALVATI IN PRIVATE
+    }
+
+    // FINE APPUNTI PUNTO 29 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // FINE APPUNTI PUNTO 29 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+    // APPUNTI PUNTO 32 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+    // APPUNTI PUNTO 32 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    // Creiamo la funzione per il download del file privato, quindi mi recuepero il file uid
+    // Creo il path
+    public function downloadPrivateFile($file)
+    {
+        if (!$user = Auth::user()) {
+            return back()->with('message', 'Please Log In');
+        }
+
+        $fileRecord = File::where('uid', $file)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        if (!$fileRecord) {
+            return back()->with('message', 'File not found or access denied');
+        }
+
+        $path = "docs/users/{$user->id}/{$fileRecord->uid}"; // Creo il path
+
+        if (!Storage::disk('local')->exists($path)) { // Verifico se il file esiste, perche se non lo faccio lui va su public di default, altrimenti mi da l'accesso
+            abort(404);
+        }
+
+        return Storage::disk('local')->download($path, $fileRecord->uid);
+    }
 }
+
+// APPUNTI PUNTO 33 ANDIAMO A CREARE LA ROTTA IN WEB.PHP
+
+// FINE APPUNTI PUNTO 32 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// FINE APPUNTI PUNTO 32 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
